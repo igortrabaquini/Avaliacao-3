@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo de Filmes</title>
+    <style>
+        /* Estilos simples para manter a página legível sem frameworks. */
+        body { font-family: Arial, sans-serif; background: #f3f4f6; color: #222; margin: 0; }
+        main { max-width: 850px; margin: 35px auto; padding: 24px; background: white; border-radius: 10px; }
+        h1, h2 { color: #26364a; }
+        form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 22px; }
+        label { display: flex; flex-direction: column; gap: 5px; }
+        input, button { padding: 10px; font-size: 15px; }
+        .linha-completa { grid-column: 1 / -1; }
+        button { cursor: pointer; border: 0; border-radius: 5px; background: #245b91; color: white; }
+        button.excluir { background: #a83232; }
+        button.alternar { background: #39734a; }
+        #mensagem { min-height: 22px; margin: 12px 0; }
+        .erro { color: #b00020; }
+        .sucesso { color: #24713b; }
+        .filme { border: 1px solid #ddd; border-radius: 7px; padding: 14px; margin: 10px 0; }
+        .acoes { display: flex; gap: 8px; margin-top: 10px; }
+        @media (max-width: 600px) {
+            main { margin: 0; border-radius: 0; }
+            form { grid-template-columns: 1fr; }
+            .linha-completa { grid-column: auto; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Catálogo de Filmes</h1>
+
+    <h2>Cadastrar filme</h2>
+    <form id="form-filme">
+        <label>Título
+            <input id="titulo" name="titulo" maxlength="100" required>
+        </label>
+        <label>Gênero
+            <input id="genero" name="genero" maxlength="50" required>
+        </label>
+        <label>Ano
+            <input id="ano" name="ano" type="number" step="1" required>
+        </label>
+        <label>
+            <span>Já assistido?</span>
+            <span><input id="assistido" name="assistido" type="checkbox"> Sim</span>
+        </label>
+        <button class="linha-completa" type="submit">Adicionar filme</button>
+    </form>
+
+    <p id="mensagem" role="status" aria-live="polite"></p>
+
+    <h2>Filmes cadastrados</h2>
+    <section id="lista-filmes">Carregando filmes...</section>
+</main>
+
+<script>
+    // Lê o token CSRF que o Django disponibiliza no cookie csrftoken.
+    function obterCookie(nome) {
+        const cookies = document.cookie ? document.cookie.split(";") : [];
+        for (const cookie of cookies) {
+            const item = cookie.trim();
+            if (item.startsWith(nome + "=")) {
+                return decodeURIComponent(item.substring(nome.length + 1));
+            }
+        }
+        return null;
+    }
+
+    const csrfToken = obterCookie("csrftoken");
+    const lista = document.getElementById("lista-filmes");
+    const mensagem = document.getElementById("mensagem");
+    const formulario = document.getElementById("form-filme");
+
+    function mostrarMensagem(texto, tipo = "sucesso") {
+        mensagem.textContent = texto;
+        mensagem.className = tipo;
+    }
+
+    // Atualiza apenas a área da lista, sem recarregar a página inteira.
+    async function carregarFilmes() {
+        try {
+            const resposta = await fetch("/api/filmes/");
+            const filmes = await resposta.json();
+
+            lista.replaceChildren();
+            if (filmes.length === 0) {
+                lista.textContent = "Nenhum filme cadastrado.";
+                return;
+            }
+
+            filmes.forEach(filme => {
+                const cartao = document.createElement("article");
+                cartao.className = "filme";
+
+                const titulo = document.createElement("strong");
+                titulo.textContent = `${filme.titulo} (${filme.ano})`;
+
+                const detalhes = document.createElement("p");
+                detalhes.textContent = `Gênero: ${filme.genero} | Status: ${filme.assistido ? "Assistido" : "Não assistido"}`;
+
+                const acoes = document.createElement("div");
+                acoes.className = "acoes";
+
+                const botaoStatus = document.createElement("button");
+                botaoStatus.className = "alternar";
+                botaoStatus.textContent = filme.assistido ? "Marcar como não assistido" : "Marcar como assistido";
+                botaoStatus.addEventListener("click", () => alternarStatus(filme));
+
+                const botaoExcluir = document.createElement("button");
+                botaoExcluir.className = "excluir";
+                botaoExcluir.textContent = "Excluir";
+                botaoExcluir.addEventListener("click", () => excluirFilme(filme.id));
+
+                acoes.append(botaoStatus, botaoExcluir);
+                cartao.append(titulo, detalhes, acoes);
+                lista.appendChild(cartao);
+            });
+        } catch (erro) {
+            mostrarMensagem("Não foi possível carregar os filmes.", "erro");
+        }
+    }
+
+    // Envia os dados do formulário para a API por meio de POST.
+    formulario.addEventListener("submit", async (evento) => {
+        evento.preventDefault();
+
+        const dados = {
+            titulo: document.getElementById("titulo").value,
+            genero: document.getElementById("genero").value,
+            ano: Number(document.getElementById("ano").value),
+            assistido: document.getElementById("assistido").checked
+        };
+
+        try {
+            const resposta = await fetch("/api/filmes/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                },
+                body: JSON.stringify(dados)
+            });
+            const resultado = await resposta.json();
+
+            if (!resposta.ok) {
+                mostrarMensagem(resultado.erro || "Erro ao cadastrar filme.", "erro");
+                return;
+            }
+
+            formulario.reset();
+            mostrarMensagem("Filme cadastrado com sucesso.");
+            await carregarFilmes();
+        } catch (erro) {
+            mostrarMensagem("Erro de comunicação com o servidor.", "erro");
+        }
+    });
+
+    // PUT envia o registro completo, alterando somente o status de assistido.
+    async function alternarStatus(filme) {
+        const dados = { ...filme, assistido: !filme.assistido };
+        try {
+            const resposta = await fetch(`/api/filmes/${filme.id}/`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                },
+                body: JSON.stringify(dados)
+            });
+            const resultado = await resposta.json();
+            if (!resposta.ok) {
+                mostrarMensagem(resultado.erro || "Erro ao atualizar filme.", "erro");
+                return;
+            }
+            mostrarMensagem("Status atualizado.");
+            await carregarFilmes();
+        } catch (erro) {
+            mostrarMensagem("Erro de comunicação ao atualizar.", "erro");
+        }
+    }
+
+    // DELETE remove o filme; a resposta de sucesso não possui corpo (status 204).
+    async function excluirFilme(id) {
+        if (!confirm("Deseja realmente excluir este filme?")) return;
+
+        try {
+            const resposta = await fetch(`/api/filmes/${id}/`, {
+                method: "DELETE",
+                headers: { "X-CSRFToken": csrfToken }
+            });
+            if (!resposta.ok) {
+                let resultado = {};
+                try { resultado = await resposta.json(); } catch (erro) {}
+                mostrarMensagem(resultado.erro || "Erro ao excluir filme.", "erro");
+                return;
+            }
+            mostrarMensagem("Filme excluído.");
+            await carregarFilmes();
+        } catch (erro) {
+            mostrarMensagem("Erro de comunicação ao excluir.", "erro");
+        }
+    }
+
+    // Carrega os registros assim que a página é aberta.
+    carregarFilmes();
+</script>
+</body>
+</html>

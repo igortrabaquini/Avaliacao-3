@@ -1,0 +1,32 @@
+[
+  {
+    "model": "filmes.filme",
+    "pk": 1,
+    "fields": {
+      "titulo": "A Viagem de Chihiro",
+      "genero": "Animação",
+      "ano": 2001,
+      "assistido": true
+    }
+  },
+  {
+    "model": "filmes.filme",
+    "pk": 2,
+    "fields": {
+      "titulo": "Interestelar",
+      "genero": "Ficção científica",
+      "ano": 2014,
+      "assistido": false
+    }
+  },
+  {
+    "model": "filmes.filme",
+    "pk": 3,
+    "fields": {
+      "titulo": "O Poderoso Chefão",
+      "genero": "Drama",
+      "ano": 1972,
+      "assistido": true
+    }
+  }
+]
